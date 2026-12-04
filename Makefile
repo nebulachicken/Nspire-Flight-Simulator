@@ -30,8 +30,19 @@ all: $(APP).tns
 main.o: main.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(APP).elf: main.o
-	$(LD) $^ -o $@ $(LDFLAGS) $(LDLIBS)
+# nspire-gcc's default link specs reference libnspireio even when the
+# application does not call its APIs. Build the SDK's bundled dependency on
+# demand so a fresh SDK checkout links successfully.
+$(NDLESS_SDK)/lib/libnspireio.a:
+	@test -d "$(NDLESS_SDK)/thirdparty/nspire-io" || { \
+		echo "Ndless nspire-io submodule is missing; clone the SDK with --recurse-submodules"; \
+		exit 1; \
+	}
+	$(MAKE) -C "$(NDLESS_SDK)/thirdparty" nspireio
+	@test -f "$@" || { echo "Failed to build $@"; exit 1; }
+
+$(APP).elf: main.o | $(NDLESS_SDK)/lib/libnspireio.a
+	$(LD) $< -o $@ $(LDFLAGS) $(LDLIBS)
 
 $(APP).tns: $(APP).elf
 	$(GENZEHN) --input $< --output $@.zehn $(ZEHNFLAGS)

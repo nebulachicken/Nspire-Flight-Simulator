@@ -34,6 +34,7 @@ jobs:
         run: echo "commit=$(git -C ndless rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Cache the cross-toolchain
+        id: ndless-cache
         uses: actions/cache@v4
         with:
           path: |
@@ -42,6 +43,7 @@ jobs:
           key: ${{ runner.os }}-ndless-toolchain-${{ steps.ndless-revision.outputs.commit }}
 
       - name: Build the ARM cross-toolchain
+        if: steps.ndless-cache.outputs.cache-hit != 'true'
         working-directory: ndless/ndless-sdk/toolchain
         run: PARALLEL="-j$(nproc)" ./build_toolchain.sh
 
@@ -52,6 +54,9 @@ jobs:
 
       - name: Build Ndless support libraries
         run: make -C ndless/ndless-sdk build-libsyscalls build-libndls
+
+      - name: Build the required nspireio library
+        run: make -C ndless/ndless-sdk/thirdparty nspireio
 
       - name: Build genzehn packager
         run: make -C ndless/ndless-sdk/tools/genzehn
