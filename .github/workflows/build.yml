@@ -29,42 +29,198 @@ jobs:
       - name: Check out the official Ndless SDK
         run: git clone --depth 1 --recurse-submodules https://github.com/ndless-nspire/Ndless.git ndless
 
-      - name: Get Ndless revision for the cache key
+      - name: Get Ndless revision for cache keys
         id: ndless-revision
         run: echo "commit=$(git -C ndless rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      - name: Cache the cross-toolchain
-        id: ndless-cache
-        uses: actions/cache@v4
+      # Stage 1: the large ARM cross-toolchain. Save immediately after it builds,
+      # so a later SDK/library/application failure cannot lose this cache.
+      - name: Restore ARM cross-toolchain cache
+        id: toolchain-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ndless/ndless-sdk/toolchain/install
             ndless/ndless-sdk/toolchain/download
-          key: ${{ runner.os }}-ndless-toolchain-${{ steps.ndless-revision.outputs.commit }}
+          key: ${{ runner.os }}-${{ runner.arch }}-ndless-${{ steps.ndless-revision.outputs.commit }}-toolchain-v1
 
-      - name: Build the ARM cross-toolchain
-        if: steps.ndless-cache.outputs.cache-hit != 'true'
+      - name: Build ARM cross-toolchain
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
         working-directory: ndless/ndless-sdk/toolchain
         run: PARALLEL="-j$(nproc)" ./build_toolchain.sh
+
+      - name: Save ARM cross-toolchain cache
+        if: success() && steps.toolchain-cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ndless/ndless-sdk/toolchain/install
+            ndless/ndless-sdk/toolchain/download
+          key: ${{ runner.os }}-${{ runner.arch }}-ndless-${{ steps.ndless-revision.outputs.commit }}-toolchain-v1
 
       - name: Add Ndless tools to PATH
         run: |
           echo "${GITHUB_WORKSPACE}/ndless/ndless-sdk/bin" >> "$GITHUB_PATH"
           echo "${GITHUB_WORKSPACE}/ndless/ndless-sdk/toolchain/install/bin" >> "$GITHUB_PATH"
 
-      - name: Build Ndless support libraries
-        run: make -C ndless/ndless-sdk build-libsyscalls build-libndls
+      # Stage 2: syscall libraries and their generated declaration header.
+      - name: Restore libsyscalls cache
+        id: syscalls-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ndless/ndless-sdk/lib/libsyscalls.a
+            ndless/ndless-sdk/lib/libsyscalls_nspireio.a
+            ndless/ndless-sdk/include/syscall-decls.h
+          key: ${{ runner.os }}-${{ runner.arch }}-ndless-${{ steps.ndless-revision.outputs.commit }}-libsyscalls-v1
 
-      - name: Build the required nspireio library
+      - name: Build libsyscalls
+        if: steps.syscalls-cache.outputs.cache-hit != 'true'
+        run: make -C ndless/ndless-sdk/libsyscalls
+
+      - name: Save libsyscalls cache
+        if: success() && steps.syscalls-cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ndless/ndless-sdk/lib/libsyscalls.a
+            ndless/ndless-sdk/lib/libsyscalls_nspireio.a
+            ndless/ndless-sdk/include/syscall-decls.h
+          key: ${{ runner.os }}-${{ runner.arch }}-ndless-${{ steps.ndless-revision.outputs.commit }}-libsyscalls-v1
+
+      # Stage 3: libndls is independent once libsyscalls and its generated header
+      # are present. Build its subdirectory directly to avoid make rebuilding
+      # the previous stage through the SDK's aggregate dependency target.
+      - name: Restore libndls cache
+        id: libndls-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ndless/ndless-sdk/lib/libndls.a
+          key: ${{ runner.os }}-${{ runner.arch }}-ndless-${{ steps.ndless-revision.outputs.commit }}-libndls-v1
+
+      - name: Build libndls
+        if: steps.libndls-cache.outputs.cache-hit != 'true'
+        run: make -C ndless/ndless-sdk/libndls
+
+      - name: Save libndls cache
+        if: success() && steps.libndls-cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache/save@v4
+        with:
+          path: ndless/ndless-sdk/lib/libndls.a
+          key: ${{ runner.os }}-${{ runner.arch }}-ndless-${{ steps.ndless-revision.outputs.commit }}-libndls-v1
+
+      # Stage 4: compiler specs require libnspireio even though FlightSim does not
+      # call its APIs directly.
+      - name: Restore nspireio cache
+        id: nspireio-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ndless/ndless-sdk/lib/libnspireio.a
+          key: ${{ runner.os }}-${{ runner.arch }}-ndless-${{ steps.ndless-revision.outputs.commit }}-nspireio-v1
+
+      - name: Build nspireio
+        if: steps.nspireio-cache.outputs.cache-hit != 'true'
         run: make -C ndless/ndless-sdk/thirdparty nspireio
 
-      - name: Build genzehn packager
+      - name: Save nspireio cache
+        if: success() && steps.nspireio-cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache/save@v4
+        with:
+          path: ndless/ndless-sdk/lib/libnspireio.a
+          key: ${{ runner.os }}-${{ runner.arch }}-ndless-${{ steps.ndless-revision.outputs.commit }}-nspireio-v1
+
+      # Stage 5: genzehn is a host executable used to create the .tns container.
+      - name: Restore genzehn cache
+        id: genzehn-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ndless/ndless-sdk/bin/genzehn
+          key: ${{ runner.os }}-${{ runner.arch }}-ndless-${{ steps.ndless-revision.outputs.commit }}-genzehn-v1
+
+      - name: Build genzehn
+        if: steps.genzehn-cache.outputs.cache-hit != 'true'
         run: make -C ndless/ndless-sdk/tools/genzehn
 
+      - name: Save genzehn cache
+        if: success() && steps.genzehn-cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache/save@v4
+        with:
+          path: ndless/ndless-sdk/bin/genzehn
+          key: ${{ runner.os }}-${{ runner.arch }}-ndless-${{ steps.ndless-revision.outputs.commit }}-genzehn-v1
+
+      # Stage 6: make-prg calls nspire-tools, which invokes make in this directory
+      # to construct both Zehn loaders. Build and cache them explicitly so this
+      # hidden build does not recur during application packaging.
+      - name: Restore Zehn loader cache
+        id: zehn-loader-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ndless/ndless-sdk/tools/zehn_loader/zehn_loader.tns
+            ndless/ndless-sdk/tools/zehn_loader/zehn_loader_compressed.tns
+            ndless/ndless-sdk/tools/zehn_loader/zehn_loader.tns.elf
+            ndless/ndless-sdk/tools/zehn_loader/zehn_loader_compressed.tns.elf
+            ndless/ndless-sdk/tools/zehn_loader/zlib/Makefile
+            ndless/ndless-sdk/tools/zehn_loader/zlib/libz.a
+          key: ${{ runner.os }}-${{ runner.arch }}-ndless-${{ steps.ndless-revision.outputs.commit }}-zehn-loader-v1
+
+      - name: Build Zehn loaders
+        if: steps.zehn-loader-cache.outputs.cache-hit != 'true'
+        run: make -C ndless/ndless-sdk/tools/zehn_loader all
+
+      - name: Save Zehn loader cache
+        if: success() && steps.zehn-loader-cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ndless/ndless-sdk/tools/zehn_loader/zehn_loader.tns
+            ndless/ndless-sdk/tools/zehn_loader/zehn_loader_compressed.tns
+            ndless/ndless-sdk/tools/zehn_loader/zehn_loader.tns.elf
+            ndless/ndless-sdk/tools/zehn_loader/zehn_loader_compressed.tns.elf
+            ndless/ndless-sdk/tools/zehn_loader/zlib/Makefile
+            ndless/ndless-sdk/tools/zehn_loader/zlib/libz.a
+          key: ${{ runner.os }}-${{ runner.arch }}-ndless-${{ steps.ndless-revision.outputs.commit }}-zehn-loader-v1
+
+      - name: Refresh timestamps of restored Zehn loader outputs
+        if: steps.zehn-loader-cache.outputs.cache-hit == 'true'
+        run: |
+          # make-prg calls nspire-tools, which unconditionally runs `make all`.
+          # Refresh timestamps so its dependency check recognizes restored files.
+          touch \
+            ndless/ndless-sdk/tools/zehn_loader/zlib/Makefile \
+            ndless/ndless-sdk/tools/zehn_loader/zlib/libz.a \
+            ndless/ndless-sdk/tools/zehn_loader/zehn_loader.tns.elf \
+            ndless/ndless-sdk/tools/zehn_loader/zehn_loader_compressed.tns.elf \
+            ndless/ndless-sdk/tools/zehn_loader/zehn_loader.tns \
+            ndless/ndless-sdk/tools/zehn_loader/zehn_loader_compressed.tns
+
+      # Stage 7: final build products are keyed to the source and build settings.
+      # On a hit, both compilation and packaging are skipped entirely.
+      - name: Restore FlightSim build cache
+        id: flightsim-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            main.o
+            flightsim.elf
+            flightsim.tns
+          key: ${{ runner.os }}-${{ runner.arch }}-flightsim-${{ steps.ndless-revision.outputs.commit }}-${{ hashFiles('main.c', 'Makefile') }}-v1
+
       - name: Build FlightSim
+        if: steps.flightsim-cache.outputs.cache-hit != 'true'
         env:
           NDLESS_SDK: ${{ github.workspace }}/ndless/ndless-sdk
-        run: make clean all
+        run: make all
+
+      - name: Save FlightSim build cache
+        if: success() && steps.flightsim-cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            main.o
+            flightsim.elf
+            flightsim.tns
+          key: ${{ runner.os }}-${{ runner.arch }}-flightsim-${{ steps.ndless-revision.outputs.commit }}-${{ hashFiles('main.c', 'Makefile') }}-v1
 
       - name: Upload calculator program and ELF
         uses: actions/upload-artifact@v4
