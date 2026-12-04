@@ -161,8 +161,30 @@ jobs:
             ndless/ndless-sdk/tools/zehn_loader/zehn_loader.tns.elf
             ndless/ndless-sdk/tools/zehn_loader/zehn_loader_compressed.tns.elf
             ndless/ndless-sdk/tools/zehn_loader/zlib/Makefile
+            ndless/ndless-sdk/tools/zehn_loader/zlib/zconf.h
             ndless/ndless-sdk/tools/zehn_loader/zlib/libz.a
-          key: ${{ runner.os }}-${{ runner.arch }}-ndless-${{ steps.ndless-revision.outputs.commit }}-zehn-loader-v1
+          key: ${{ runner.os }}-${{ runner.arch }}-ndless-${{ steps.ndless-revision.outputs.commit }}-zehn-loader-v2
+
+      # The upstream Zehn loader Makefile enables zlib for the compressed
+      # loader but omits the SDK's thirdparty/zlib include directory. Add it
+      # so loader.cpp can resolve <zlib.h> from the checked-out SDK sources.
+      - name: Fix Zehn loader zlib header include path
+        run: |
+          python3 - <<'PYFIX'
+          from pathlib import Path
+          path = Path("ndless/ndless-sdk/tools/zehn_loader/Makefile")
+          text = path.read_text()
+          old = "-I zlib/ -I ../../include"
+          new = "-I zlib/ -I ../../thirdparty/zlib -I ../../include"
+          if old in text:
+              text = text.replace(old, new, 1)
+          elif new not in text:
+              raise SystemExit("Could not find the expected Zehn loader include flags; SDK Makefile may have changed")
+          path.write_text(text)
+          if new not in path.read_text():
+              raise SystemExit("Failed to add the SDK zlib include directory")
+          PYFIX
+          test -f ndless/ndless-sdk/thirdparty/zlib/zlib.h
 
       - name: Build Zehn loaders
         if: steps.zehn-loader-cache.outputs.cache-hit != 'true'
@@ -178,8 +200,9 @@ jobs:
             ndless/ndless-sdk/tools/zehn_loader/zehn_loader.tns.elf
             ndless/ndless-sdk/tools/zehn_loader/zehn_loader_compressed.tns.elf
             ndless/ndless-sdk/tools/zehn_loader/zlib/Makefile
+            ndless/ndless-sdk/tools/zehn_loader/zlib/zconf.h
             ndless/ndless-sdk/tools/zehn_loader/zlib/libz.a
-          key: ${{ runner.os }}-${{ runner.arch }}-ndless-${{ steps.ndless-revision.outputs.commit }}-zehn-loader-v1
+          key: ${{ runner.os }}-${{ runner.arch }}-ndless-${{ steps.ndless-revision.outputs.commit }}-zehn-loader-v2
 
       - name: Refresh timestamps of restored Zehn loader outputs
         if: steps.zehn-loader-cache.outputs.cache-hit == 'true'
