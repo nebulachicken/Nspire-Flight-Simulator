@@ -13,26 +13,41 @@ ifeq ($(strip $(NDLESS_SDK)),)
 $(error Could not locate the Ndless SDK. Add ndless-sdk/bin to PATH or set NDLESS_SDK)
 endif
 
+# -O2 for speed (the renderer is the hot spot); build with DEBUG=1 for -O0 -g.
+OPT     ?= -O2
 CFLAGS  := -std=gnu99 -Wall -Wextra -Wno-unused-parameter -marm \
            -ffunction-sections -fdata-sections
 LDFLAGS := -Wl,--gc-sections
 LDLIBS  := -L$(NDLESS_SDK)/lib -lndls -lsyscalls -lm
-ZEHNFLAGS := --name "FlightSim"
+ZEHNFLAGS := --name "FlightSim" --uses-lcd-blit true
+OBJECTS := main.o earth.o atmosphere.o airports.o
+ZLIB := $(NDLESS_SDK)/tools/zehn_loader/zlib/libz.a
 
 ifeq ($(DEBUG),1)
   CFLAGS += -O0 -g
 else
-  CFLAGS += -Os
+  CFLAGS += $(OPT)
 endif
 
 all: $(APP).tns
 
-main.o: main.c
+main.o: main.c earth.h atmosphere.h airports.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-# nspire-gcc's default link specs reference libnspireio even when the
-# application does not call its APIs. Build the SDK's bundled dependency on
-# demand so a fresh SDK checkout links successfully.
+atmosphere.o: atmosphere.c atmosphere.h earth.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+airports.o: airports.c airports.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+earth.o: earth.c earth.h atmosphere.h
+	$(CC) $(CFLAGS) -I"$(NDLESS_SDK)/thirdparty/zlib" -c $< -o $@
+
+$(ZLIB):
+	$(MAKE) -C "$(NDLESS_SDK)/tools/zehn_loader" zlib/libz.a
+
+# The Ndless linker includes libnspireio, which supplies the HUD's bitmap font.
+# Build the SDK's bundled dependency on demand in a fresh checkout.
 $(NDLESS_SDK)/lib/libnspireio.a:
 	@test -d "$(NDLESS_SDK)/thirdparty/nspire-io" || { \
 		echo "Ndless nspire-io submodule is missing; clone the SDK with --recurse-submodules"; \
@@ -41,8 +56,8 @@ $(NDLESS_SDK)/lib/libnspireio.a:
 	$(MAKE) -C "$(NDLESS_SDK)/thirdparty" nspireio
 	@test -f "$@" || { echo "Failed to build $@"; exit 1; }
 
-$(APP).elf: main.o | $(NDLESS_SDK)/lib/libnspireio.a
-	$(LD) $< -o $@ $(LDFLAGS) $(LDLIBS)
+$(APP).elf: $(OBJECTS) $(ZLIB) | $(NDLESS_SDK)/lib/libnspireio.a
+	$(LD) $(OBJECTS) "$(ZLIB)" -o $@ $(LDFLAGS) $(LDLIBS)
 
 $(APP).tns: $(APP).elf
 	$(GENZEHN) --input $< --output $@.zehn $(ZEHNFLAGS)
