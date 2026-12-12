@@ -553,7 +553,6 @@ static void update_view(double dt, bool snap) {
     double reciprocal = 1 / sqrt(back * back + rise * rise);
     cpt = back * reciprocal;
     spt = rise * reciprocal;
-
     /* Free look rotates the view independently of the aircraft and chase-camera position. */
     if (free_look_active) {
         double yaw_cos = cos(free_look_yaw), yaw_sin = sin(free_look_yaw);
@@ -1254,7 +1253,6 @@ static void draw_airports(void) {
 /* Nearby clouds are seeded by geographic cells and loaded separately from the ground image. */
 enum { CLOUD_BANDS = 10000, CLOUD_RADIUS = 4, MAX_CLOUDS = 81 };
 typedef struct { Vec3 position; double scale; } Cloud;
-static double cloud_render_distance = 9000.0;
 static Cloud clouds[MAX_CLOUDS];
 static Vec3 cloud_center;
 static int cloud_count;
@@ -1296,7 +1294,7 @@ static void draw_clouds(void) {
     for (int i = 0; i < cloud_count; i++) {
         Vec3 local = earth_local(&aircraft, clouds[i].position);
         Vec3 c = to_camera(local);
-        if (c.z < 100 || c.z > cloud_render_distance) continue;
+        if (c.z < 100 || c.z > 9000) continue;
         double s = VFOCAL/c.z, sx = VCX+c.x*s, sy = VCY-c.y*s, r = clouds[i].scale*100*s;
         if (r < 1.5 || sx < -3.5*r || sx > VW+3.5*r || sy < -2*r || sy > VH+2*r) continue;
         double fog = fog_amount(vlen(c));
@@ -2042,7 +2040,7 @@ enum { AA_COUNT = 3 };
 enum { MAIN_PLAY, MAIN_ROUTE, MAIN_LANDMARKS, MAIN_GRAPHICS, MAIN_EXIT, MAIN_BUTTONS };
 enum {
     GRAPHICS_QUALITY, GRAPHICS_AA, GRAPHICS_FRAMESKIP, GRAPHICS_RESOLUTION,
-    GRAPHICS_HAZE, GRAPHICS_DITHERING, GRAPHICS_CLOUD_DISTANCE, GRAPHICS_TIME_OF_DAY, GRAPHICS_BUTTONS
+    GRAPHICS_HAZE, GRAPHICS_DITHERING, GRAPHICS_TIME_OF_DAY, GRAPHICS_BUTTONS
 };
 enum { TIME_HOUR, TIME_MINUTE, TIME_24H_CYCLE, TIME_APPLY, TIME_BUTTONS };
 static Screen screen = SCREEN_MAIN;
@@ -2056,9 +2054,7 @@ static struct {
     int selection, hour, minute;
     bool cycle;
 } time_editor;
-static int aa_level = 0, frameskip = 1, low_res = 0;
-static char cloud_distance_text[16] = "9000";
-static bool cloud_distance_edit = false, cloud_distance_replace = true;  /* aa_level 0/1/2 = 1x/2x/4x */
+static int aa_level = 0, frameskip = 1, low_res = 0;  /* aa_level 0/1/2 = 1x/2x/4x */
 static const char *const aa_names[AA_COUNT] = {"1x", "2x", "4x"};
 static uint16_t menu_backdrop[SH][SW];
 
@@ -2163,7 +2159,6 @@ static void graphics_value(int index, char *out, size_t size) {
     case GRAPHICS_RESOLUTION: snprintf(out, size, "%s", low_res ? "160x120" : "320x240"); break;
     case GRAPHICS_HAZE: snprintf(out, size, "%s", atmosphere_haze ? "On" : "Off"); break;
     case GRAPHICS_DITHERING: snprintf(out, size, "%s", atmosphere_dithering ? "On" : "Off"); break;
-    case GRAPHICS_CLOUD_DISTANCE: snprintf(out, size, "%.0f m", cloud_render_distance); break;
     case GRAPHICS_TIME_OF_DAY: {
         int minutes = local_solar_minutes();
         snprintf(out, size, "%02d:%02d >", minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR);
@@ -2237,7 +2232,6 @@ static void draw_landmarks(void) {
                 "Arrows select   Enter fly   Esc back", 225, FONT_NORMAL);
 }
 
-static void draw_cloud_distance_editor(void);
 static void draw_menu(void) {
     if (screen == SCREEN_ROUTE) {  /* the planner redraws only when something changed */
         if (route_dirty) {
@@ -2265,7 +2259,7 @@ static void draw_menu(void) {
         text_at("Up/Down select   Enter OK", 20, 222, FONT_NORMAL);
     } else if (screen == SCREEN_GRAPHICS) {
         static const char *const names[GRAPHICS_BUTTONS] = {
-            "Quality", "Anti Aliasing", "Frameskip", "Render Resolution", "Atmospheric Haze", "Dithering", "Cloud Distance", "Time of Day"
+            "Quality", "Anti Aliasing", "Frameskip", "Render Resolution", "Atmospheric Haze", "Dithering", "Time of Day"
         };
         draw_title("Graphics", NULL, 12);
         for (int i = 0; i < GRAPHICS_BUTTONS; i++) {
@@ -2275,7 +2269,7 @@ static void draw_menu(void) {
         }
         color(200, 220, 240);
         text_at("Up/Down select  Left/Right change", 20, 214, FONT_NORMAL);
-        text_at("Enter edits Cloud Distance / Time  Esc back", 20, 226, FONT_NORMAL);
+        text_at("Enter opens Time of Day  Esc back", 20, 226, FONT_NORMAL);
     } else {
         static const char *const names[TIME_BUTTONS] = {"Hour", "Minute", "24h Cycle", "Apply"};
         char hour[16], minute[16];
@@ -2311,38 +2305,6 @@ static void resume_flight(void) {
     pacing_reset_needed = true;
     flight_arrows_locked = true;
     lock_input();
-    if (cloud_distance_edit) draw_cloud_distance_editor();
-}
-
-static void draw_cloud_distance_editor(void) {
-    color(8, 20, 34); fill_rect(0, 0, SW, SH);
-    color(240, 248, 255); text_center("CLOUD DISTANCE", 48, FONT_BOLD);
-    text_center("Maximum cloud render distance (meters)", 82, FONT_NORMAL);
-    color(12, 45, 72); fill_rect(45, 105, SW-90, 28);
-    color(255, 216, 100); draw_rect(45, 105, SW-90, 28);
-    color(255,255,255); text_center(cloud_distance_text, 113, FONT_BOLD);
-    color(220,235,250); text_center("Type a number, then Enter to apply", 158, FONT_NORMAL);
-    text_center("100 to 100000 m   Del erases   Esc cancels", 178, FONT_NORMAL);
-}
-
-static void poll_cloud_distance_editor(double dt, bool enter, bool escape) {
-    if (escape) { cloud_distance_edit = false; lock_input(); return; }
-    if (enter) {
-        char *end = NULL; double value = strtod(cloud_distance_text, &end);
-        if (end != cloud_distance_text && *end == '\0' && isfinite(value) && value >= 100 && value <= 100000) {
-            cloud_render_distance = value; cloud_distance_edit = false; lock_input();
-        }
-        return;
-    }
-    static const t_key *const keys[] = {&KEY_NSPIRE_0,&KEY_NSPIRE_1,&KEY_NSPIRE_2,&KEY_NSPIRE_3,&KEY_NSPIRE_4,&KEY_NSPIRE_5,&KEY_NSPIRE_6,&KEY_NSPIRE_7,&KEY_NSPIRE_8,&KEY_NSPIRE_9,&KEY_NSPIRE_DEL};
-    static const char chars[] = "0123456789\b";
-    static KeyState states[sizeof(keys)/sizeof(keys[0])];
-    for (unsigned i=0;i<sizeof(keys)/sizeof(keys[0]);i++) if (key_event(keys[i], &states[i], chars[i]=='\b'?.06:0, dt)) {
-        size_t n=strlen(cloud_distance_text);
-        if (chars[i]=='\b') { if(n) cloud_distance_text[n-1]='\0'; }
-        else { if(cloud_distance_replace) { cloud_distance_text[0]='\0'; n=0; } if(n+1<sizeof(cloud_distance_text)) { cloud_distance_text[n]=chars[i]; cloud_distance_text[n+1]='\0'; } }
-        cloud_distance_replace=false;
-    }
 }
 
 static void change_graphics(int index, int direction) {
@@ -2519,8 +2481,6 @@ static void poll_menu(double dt, bool enter, bool escape) {
             screen = SCREEN_MAIN;
         } else if (graphics_selection == GRAPHICS_TIME_OF_DAY) {
             if (enter) open_time_menu();
-        } else if (graphics_selection == GRAPHICS_CLOUD_DISTANCE) {
-            if (enter) { snprintf(cloud_distance_text, sizeof(cloud_distance_text), "%.0f", cloud_render_distance); cloud_distance_replace = true; cloud_distance_edit = true; lock_input(); }
         } else if (direction || enter) {
             change_graphics(graphics_selection, enter ? 1 : direction);
         }
@@ -2606,7 +2566,6 @@ static void poll_controls_inner(double dt) {
     bool escape = key_event(&KEY_NSPIRE_ESC, &escape_state, 0, dt);
     bool toggle_mouse = key_event(&KEY_NSPIRE_M, &mouse_state, 0, dt);
     bool toggle_look = key_event(&KEY_NSPIRE_F, &free_look_state, 0, dt);
-    if (cloud_distance_edit) { poll_cloud_distance_editor(dt, enter, escape); return; }
     if (screen != SCREEN_FLIGHT) {
         poll_menu(dt, enter, escape);
         return;
