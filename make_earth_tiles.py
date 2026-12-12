@@ -76,19 +76,22 @@ def choose_levels(sizes, strip, keep, interactive):
     return sorted(chosen)
 
 
-def read_tile(image, x, y):
+def read_tile(image, x, y, wrap_longitude=True):
     width, height = image.size
     if x + STORED_EDGE <= width and y + STORED_EDGE <= height:
         return image.crop((x, y, x + STORED_EDGE, y + STORED_EDGE)).tobytes()
 
-    # Wrap across the date line, and repeat the polar row at either pole.
+    # The globe wraps across the date line. A regional texture repeats its edge pixels.
     end_y = min(y + STORED_EDGE, height)
     right = min(STORED_EDGE, width - x)
     strip = image.crop((x, y, x + right, end_y)).tobytes()
     extra = STORED_EDGE - right
-    wrap = image.crop((0, y, extra, end_y)).tobytes() if extra else b""
-    rows = [strip[i * right:(i + 1) * right] + wrap[i * extra:(i + 1) * extra]
-            for i in range(end_y - y)]
+    wrap = image.crop((0, y, extra, end_y)).tobytes() if extra and wrap_longitude else b""
+    rows = []
+    for i in range(end_y - y):
+        row = strip[i * right:(i + 1) * right]
+        edge = wrap[i * extra:(i + 1) * extra] if wrap_longitude else row[-1:] * extra
+        rows.append(row + edge)
     return b"".join(rows) + rows[-1] * (STORED_EDGE - len(rows))
 
 

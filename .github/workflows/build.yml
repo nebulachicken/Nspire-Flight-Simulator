@@ -225,9 +225,13 @@ jobs:
         with:
           path: |
             main.o
+            earth.o
+            atmosphere.o
+            airports.o
+            flight.o
             flightsim.elf
             flightsim.tns
-          key: ${{ runner.os }}-${{ runner.arch }}-flightsim-${{ steps.ndless-revision.outputs.commit }}-${{ hashFiles('main.c', 'Makefile') }}-v1
+          key: ${{ runner.os }}-${{ runner.arch }}-flightsim-${{ steps.ndless-revision.outputs.commit }}-${{ hashFiles('main.c', 'earth.c', 'earth.h', 'atmosphere.c', 'atmosphere.h', 'airports.c', 'airports.h', 'flight.c', 'flight.h', 'darkstar_mesh.h', 'Makefile') }}-v1
 
       - name: Build FlightSim
         if: steps.flightsim-cache.outputs.cache-hit != 'true'
@@ -241,9 +245,13 @@ jobs:
         with:
           path: |
             main.o
+            earth.o
+            atmosphere.o
+            airports.o
+            flight.o
             flightsim.elf
             flightsim.tns
-          key: ${{ runner.os }}-${{ runner.arch }}-flightsim-${{ steps.ndless-revision.outputs.commit }}-${{ hashFiles('main.c', 'Makefile') }}-v1
+          key: ${{ runner.os }}-${{ runner.arch }}-flightsim-${{ steps.ndless-revision.outputs.commit }}-${{ hashFiles('main.c', 'earth.c', 'earth.h', 'atmosphere.c', 'atmosphere.h', 'airports.c', 'airports.h', 'flight.c', 'flight.h', 'darkstar_mesh.h', 'Makefile') }}-v1
 
       - name: Upload calculator program and ELF
         uses: actions/upload-artifact@v4

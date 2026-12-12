@@ -163,11 +163,17 @@ static unsigned color_bin(double sun_sin, unsigned *blend) {
 AtmosphereColor atmosphere_horizon_color(double sun_sin, double cos_gamma) {
     unsigned blend;
     unsigned bin = color_bin(sun_sin, &blend);
-    double index = clamp01(cos_gamma) * (GLOW_BINS - 1);
+    /* A ray outside the solar glow only needs the diffuse column of the table. */
+    if (cos_gamma <= 0 || cos_gamma >= 1) {
+        unsigned column = cos_gamma <= 0 ? 0 : GLOW_BINS - 1;
+        return atmosphere_mix(horizon[bin][column], horizon[bin + 1][column], blend);
+    }
+    double index = cos_gamma * (GLOW_BINS - 1);
     unsigned glow = (unsigned)index;
     if (glow == GLOW_BINS - 1) glow--;
     unsigned glow_blend = (unsigned)((index - glow) * ATMO_BLEND_ONE + .5);
     AtmosphereColor a = atmosphere_mix(horizon[bin][glow], horizon[bin][glow + 1], glow_blend);
+    if (!blend) return a;
     AtmosphereColor b = atmosphere_mix(horizon[bin + 1][glow], horizon[bin + 1][glow + 1], glow_blend);
     return atmosphere_mix(a, b, blend);
 }

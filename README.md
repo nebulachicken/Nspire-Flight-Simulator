@@ -4,17 +4,18 @@ Native C flight simulator for the TI-Nspire CX II with Ndless, based on `flights
 
 ## What is included
 
-- Four selectable aircraft including Sport Prop, F/A-18 Blue Angels, X-43A, and Quasar
-- Flight dynamics: thrust, drag, altitude-dependent speed, stall, turning, landing, fuel and crash detection
+- Five selectable aircraft including Sport Prop, F/A-18 Blue Angels, X-43A, Quasar, and SR-72 Darkstar
+- Aircraft-specific thrust, lift and drag, altitude-dependent air density, stalls, landings and fuel
 - A spherical Earth textured with the supplied July 2004 Earth image, with eight texture levels and a curved horizon
+- A global Landmarks gallery with the 31 explicitly listed cities, 80 m/px imagery, and 1,000 simplified buildings per city
 - Airborne spawning at any latitude and longitude, including the poles, and a training runway in California
 - A sky and atmosphere that follow the planet's true horizon, which curves more as you climb and becomes a full round limb from orbit
 - About 48,000 airports with their real runways, plus small, medium and large airport buildings, and route planning on a helper globe you can rotate and zoom
 - Day and night with a scattering-based sky, sun, ground lighting, stars and distance haze (see below)
 - Procedural clouds on MED, HIGH and ULTRA
-- Runway, chase camera, aircraft meshes, propeller, exhaust and afterburner effects
+- Runways, a chase camera, spinning propeller and tapered jet plumes with glowing afterburner shock diamonds
 - Heading tape, attitude indicator, throttle/fuel display, speed, Mach, altitude and vertical-speed HUD
-- Keyboard controls matching the Lua version
+- Arrow controls, optional joystick-style touchpad controls, and independent free-look camera control
 
 Rendering uses the Ndless LCD blit API and a 320 × 240 RGB565 framebuffer. The globe uses a 6,371 km sphere as its ground surface. The supplied color image places coastlines and terrain colors, with surface elevation represented at sea level. Water detection uses the image colors. The renderer clips to the visible surface, selects a texture level by projected size and by distance from the camera (full quality within 25 km, then one level coarser each time the distance doubles, for every part of the globe; tune `EARTH_LOD_NEAR` and `EARTH_LOD_STEP` in `earth.h`), and keeps a cache of 256 decoded 64 × 64 tiles (about 1 MB; lower `CACHE_TILES` in `earth.c` if memory is tight) plus the two coarsest levels permanently in memory. The original 21,600 × 10,800 image resolution is available at the finest level. The game reads the tile index at launch and fetches individual tiles from the map file as needed.
 
@@ -24,8 +25,11 @@ Rendering uses the Ndless LCD blit API and a 320 × 240 RGB565 framebuffer. The 
 |---|---|
 | Up / Down | Pitch nose up / down |
 | Left / Right | Bank in flight; steer on the ground |
+| `M` | Toggle touchpad joystick control in flight |
+| `F` | Toggle free look; move a finger across the touchpad to look around without steering the aircraft |
 | `+` or `=` / `-` | Increase / decrease throttle |
-| `C` | Level wings and nose |
+| `C` | Toggle altitude hold at the current altitude in flight |
+| Hold `B` | Apply the wheel brakes on the ground |
 | `I` | Invert pitch controls |
 | `P` | Switch aircraft and reset flight |
 | `V` | Change camera distance |
@@ -37,7 +41,13 @@ Rendering uses the Ndless LCD blit API and a 320 × 240 RGB565 framebuffer. The 
 | Esc | Open the menu (the simulation pauses) |
 | Ctrl+W | Exit the native simulator |
 
-Quasar launches at 120 km from the default spawn. It has infinite fuel and reaches Mach 3771 at full throttle.
+Hold the arrow keys to keep pitching or rolling. Airborne attitude supports full loops and rolls. In touchpad joystick mode (`M`), move your finger up or down from the center to pitch and left or right to roll (or steer during a ground roll). Holding your finger off-center keeps the input active. Slide back to the center for neutral. Free look (`F`) uses touchpad movement as relative camera motion instead: drag to pan and tilt the chase-camera view; the aircraft keeps responding to the arrow controls. Press `F` again to return to the normal follow camera. `I` reverses vertical flight input, and menus still use arrow presses.
+
+The HUD shows the altitude-hold target. Manual pitch or touchdown disengages the hold. Roll and throttle remain under your control. After landing, reduce throttle and hold `B` to slow down. Release `B` to let the wheels roll again.
+
+Quasar launches at 120 km from the default spawn. It has infinite fuel and reaches Mach 3771 at full throttle. At its highest speeds, the aircraft's pitch rate limits altitude hold as it follows the globe.
+
+The SR-72 Darkstar takes off from runways and reaches Mach 10 in its cruise band around 50,000 m. It carries three hours of fuel at full throttle. A spawn at cruise altitude starts at a higher airspeed for the thinner air. Its low-poly mesh and face colors are derived from the supplied OBJ and base-color texture.
 
 ## Menus
 
@@ -51,7 +61,7 @@ The program opens on the main menu. Use Up/Down to select and Enter to choose. E
 | Setting | Values | What it does |
 |---|---|---|
 | Quality | LOW / MED / HIGH / ULTRA | Texture detail, described below. `G` still cycles it in flight. |
-| Anti Aliasing | 1x / 2x / 4x | 1x is off. 2x and 4x run FXAA on the 3D view (not the HUD). 2x searches 4 pixels along each edge, 4x searches 12 and reacts to lower contrast, so it is smoother and slower. |
+| Anti Aliasing | 1x / 2x / 4x | 1x is off. 2x and 4x run FXAA on the 3D view and skip blocks whose luminance range is below the edge threshold. 2x searches 4 pixels along each edge, 4x searches 12 and reacts to lower contrast, so it is smoother and slower. |
 | Frameskip | On / Off | On skips drawn frames when rendering is slow, running extra simulation steps (up to 6 per drawn frame) so flight stays in real time. Off draws every frame, so a slow renderer slows the simulation. Shows N/A if the calculator's timer is unavailable. |
 | Render Resolution | 320x240 / 160x120 | At 160x120 the 3D view is drawn at half size and stretched 2x. The HUD stays full size. |
 | Atmospheric Haze | On / Off | On fades distant terrain into the color of the sky at the horizon, the way real air does. Off leaves distant terrain unfaded. The sky, sun and day/night lighting are unaffected. |
@@ -61,6 +71,20 @@ The program opens on the main menu. Use Up/Down to select and Enter to choose. E
 In **Time of Day**, use Up/Down to select **Hour**, **Minute**, or **24h Cycle**, then use Left/Right to edit. Highlight **Apply** and press Enter to save. Press Esc to return to Graphics and discard edits.
 
 Defaults are MED, 1x, Frameskip On, 320x240, Haze On, Dithering Off, and 12:00 with the day cycle off.
+
+## Landmarks
+
+Place `landmarks.tns` beside `flightsim.tns` and `earth_tiles.tns`. Open **Landmarks** from the main menu. Use the arrow keys to select a region in the two-column gallery and press Enter to start a flight 1,000 m above the center of that region. Esc returns to the main menu.
+
+The pack contains every city named in the requested list (31 entries; the list contains one more city than the stated total of 30), with a 512 × 512 ground image per city at 80 m/pixel, a rendered preview, and exactly 1,000 simplified buildings (31,000 total). Each square covers about 41 km on a side. The textures are mipmapped and tiled. The game loads one city's building and tile index at a time and culls 2 km building cells outside the view. It draws up to 48 nearby buildings at full resolution and 24 on LOW or at 160 × 120.
+
+To rebuild the pack, install Pillow, NumPy, Overture Maps, and Shapely for Python (`python -m pip install pillow numpy overturemaps shapely`), and put `curl` on your path. The command caches global imagery separately from older US-only imagery and reuses downloaded source data on later builds. Use the same `earth_tiles.tns` that you plan to transfer to the calculator so the edges match.
+
+```sh
+python make_landmarks.py earth_tiles.tns landmarks.tns --fetch-imagery --fetch-buildings
+```
+
+The city ground images are exported from Esri World Imagery, a global satellite/aerial basemap whose imagery sources include Esri, Maxar, Earthstar Geographics, and the GIS User Community. Retain the applicable source attribution when redistributing rendered material, and review the service terms for your use. The building footprints derive from the Overture Maps Foundation's global Buildings theme and include OpenStreetMap contributors and other upstream sources. The script selects 1,000 valid footprints for each city, simplifies their polygons, and uses source heights where available; other heights are estimated from floor count or footprint area. The derived building data is available under the Open Database License. [Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) · [Overture Buildings guide](https://docs.overturemaps.org/guides/buildings/) · [Overture attribution](https://docs.overturemaps.org/attribution/) · [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/)
 
 ## Airports and routes
 
@@ -87,6 +111,8 @@ While a route is set, flight shows a marker on the destination, or an arrow at t
 With **24h Cycle** on, the sun completes one circuit in 24 hours of simulation time. Opening the menu or pausing flight stops the clock. With the cycle off, each spawn starts at the selected local solar time. Flying east or west changes local solar time in either mode.
 
 The atmosphere approximates scattering, with brightness tuned visually. Constants such as `HAZE_LENGTH` and `GROUND_FLOOR` are at the top of `atmosphere.c`.
+
+The terrain renderer reuses projected corners as patches split and computes screen row and column ray terms once where they are needed. It caches ray lengths across frames for the same viewport and field of view. Haze has its own adaptive interpolation grid and blends over the finished terrain. It refines where opacity or tint changes quickly, including near the horizon.
 
 Graphics quality controls texture detail only. The surface is drawn out to 10,000 km on every setting (`EARTH_DRAW_DISTANCE` in `earth.h`). Each setting shifts every tile by a fixed number of levels from what the renderer would otherwise pick:
 
@@ -155,7 +181,7 @@ On a cache hit, the corresponding build step is skipped. An unchanged FlightSim 
 
 ## Run
 
-Extract the calculator ZIP and transfer `flightsim.tns`, `earth_tiles.tns` and (optionally) `airports.tns` into the same folder on the calculator. Open `flightsim.tns` with a compatible Ndless installation active. The map takes about 53 MB of storage.
+Extract the calculator ZIP and transfer `flightsim.tns`, `earth_tiles.tns`, and `landmarks.tns` into the same folder on the calculator. Include `airports.tns` for airports and route planning. Open `flightsim.tns` with a compatible Ndless installation active. Total storage depends on the selected Earth texture levels and the generated Landmarks pack; check the sizes of the `.tns` files before transferring them.
 
 To regenerate the map, install Pillow for Python and use the original 2:1 image. Generate it alongside the built calculator program.
 
@@ -181,4 +207,4 @@ Check the Ndless project's OS compatibility notes before changing calculator OS 
 
 ## Port notes
 
-The C port follows the Lua aircraft meshes, aircraft performance, chase camera, and HUD. It advances the simulation in 30 ms steps and repeats held pitch, steering, and throttle controls. Flight follows the tangent of the globe, with heading carried across the date line and poles.
+Each 30 ms flight step tracks the aircraft's orientation and velocity independently in globe coordinates. Angle of attack sets lift and stall behavior, banked lift turns the aircraft, and drag opposes the flight path. Engine response, air density and the speed of sound vary by aircraft or altitude. The solver uses a tabulated atmosphere and single-precision forces. Landings check the path of each step against the globe's sea-level surface.

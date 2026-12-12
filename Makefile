@@ -20,7 +20,7 @@ CFLAGS  := -std=gnu99 -Wall -Wextra -Wno-unused-parameter -marm \
 LDFLAGS := -Wl,--gc-sections
 LDLIBS  := -L$(NDLESS_SDK)/lib -lndls -lsyscalls -lm
 ZEHNFLAGS := --name "FlightSim" --uses-lcd-blit true
-OBJECTS := main.o earth.o atmosphere.o airports.o
+OBJECTS := main.o earth.o atmosphere.o airports.o flight.o
 ZLIB := $(NDLESS_SDK)/tools/zehn_loader/zlib/libz.a
 
 ifeq ($(DEBUG),1)
@@ -31,13 +31,16 @@ endif
 
 all: $(APP).tns
 
-main.o: main.c earth.h atmosphere.h airports.h
+main.o: main.c earth.h atmosphere.h airports.h flight.h darkstar_mesh.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 atmosphere.o: atmosphere.c atmosphere.h earth.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 airports.o: airports.c airports.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+flight.o: flight.c flight.h earth.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 earth.o: earth.c earth.h atmosphere.h

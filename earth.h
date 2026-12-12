@@ -51,6 +51,14 @@ EarthFrame earth_frame(double latitude, double longitude);
 void earth_coordinates(const EarthFrame *frame, double *latitude, double *longitude);
 double earth_move(EarthFrame *frame, double heading, double distance);
 
+static inline void earth_set_up(EarthFrame *frame, Vec3 up) {
+    double horizontal = sqrt(up.x * up.x + up.z * up.z);
+    if (horizontal > 1e-12) frame->east = v3(-up.z / horizontal, 0, up.x / horizontal);
+    else frame->east = vnorm(vsub(frame->east, vmul(up, vdot(frame->east, up))));
+    frame->up = up;
+    frame->north = vcross(frame->east, up);
+}
+
 static inline Vec3 earth_direction(const EarthFrame *frame, Vec3 local) {
     return vadd(vadd(vmul(frame->east, local.x), vmul(frame->up, local.y)), vmul(frame->north, local.z));
 }
@@ -66,7 +74,38 @@ static inline Vec3 earth_local(const EarthFrame *frame, Vec3 globe) {
 typedef struct { Vec3 eye, right, up, forward; } EarthCamera;
 struct Atmosphere;
 
+enum { CITY_FOOTPRINT_VERTICES = 8, LANDMARK_PREVIEW_W = 144, LANDMARK_PREVIEW_H = 70 };
+typedef struct { float x, y, z; } CityVertex;
+typedef struct {
+    CityVertex ground[CITY_FOOTPRINT_VERTICES], center;
+    float height, radius;
+    unsigned vertices;
+} CityBuilding;
+typedef struct {
+    CityVertex center;
+    float radius;
+    unsigned first, count;
+} CityCell;
+typedef struct {
+    EarthFrame frame;
+    CityBuilding *buildings;
+    CityCell *cells;
+    unsigned cell_count;
+    unsigned count;
+} CityScenery;
+typedef struct {
+    char name[28], country[4];
+    double latitude, longitude, heading;
+    const uint16_t *preview;
+} LandmarkInfo;
+
 bool earth_open(const char *path);
+bool earth_city_open(const char *path);
+const CityScenery *earth_city_scenery(void);
+bool earth_landmarks_open(const char *path);
+unsigned earth_landmark_count(void);
+const LandmarkInfo *earth_landmark(unsigned index);
+bool earth_select_landmark(unsigned index);
 void earth_close(void);
 bool earth_read_error(void);
 bool earth_over_water(const EarthFrame *frame);
