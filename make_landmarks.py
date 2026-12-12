@@ -238,7 +238,29 @@ def store_city(data, region, image, buildings):
     return start, end - start
 
 
+def validate_earth_pack(earth):
+    """Fail early with an actionable message instead of a low-level read_bytes traceback."""
+    earth = Path(earth)
+    if not earth.is_file():
+        raise FileNotFoundError(
+            f"Earth texture pack not found: {earth.resolve()}\n"
+            "Pass the full path to your existing earth_tiles.tns as the first argument, "
+            "or copy earth_tiles.tns into this folder. Example:\n"
+            '  python make_landmarks.py "C:\\path\\to\\earth_tiles.tns" landmarks.tns '
+            "--fetch-imagery --fetch-buildings"
+        )
+    with earth.open("rb") as source:
+        magic = source.read(8)
+    if magic not in (b"FSEARTH1", b"FSEARTH2"):
+        raise ValueError(
+            f"{earth} is not a recognized FlightSim earth_tiles.tns pack "
+            "(expected FSEARTH1 or FSEARTH2)."
+        )
+    return earth
+
+
 def build(earth, output, cache):
+    earth = validate_earth_pack(earth)
     previews = []
     catalog = []
     release = (cache / "overture-release.txt").read_text(encoding="utf-8").strip()
@@ -278,6 +300,13 @@ def main():
     parser.add_argument("--fetch-buildings", action="store_true")
     parser.add_argument("--release", help="Use a specific Overture Maps release")
     args = parser.parse_args()
+    if args.earth_tiles is not None or args.output is not None:
+        if args.earth_tiles is None or args.output is None:
+            parser.error("building a pack requires both earth_tiles and output")
+        try:
+            validate_earth_pack(args.earth_tiles)
+        except (FileNotFoundError, ValueError) as error:
+            parser.error(str(error))
     if args.fetch_imagery:
         fetch_all(fetch_imagery, args.cache_dir, "Global imagery", workers=3)
     if args.fetch_buildings:

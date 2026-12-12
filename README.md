@@ -78,10 +78,16 @@ Place `landmarks.tns` beside `flightsim.tns` and `earth_tiles.tns`. Open **Landm
 
 The pack contains every city named in the requested list (31 entries; the list contains one more city than the stated total of 30), with a 512 × 512 ground image per city at 80 m/pixel, a rendered preview, and exactly 1,000 simplified buildings (31,000 total). Each square covers about 41 km on a side. The textures are mipmapped and tiled. The game loads one city's building and tile index at a time and culls 2 km building cells outside the view. It draws up to 48 nearby buildings at full resolution and 24 on LOW or at 160 × 120.
 
-To rebuild the pack, install Pillow, NumPy, Overture Maps, and Shapely for Python (`python -m pip install pillow numpy overturemaps shapely`), and put `curl` on your path. The command caches global imagery separately from older US-only imagery and reuses downloaded source data on later builds. Use the same `earth_tiles.tns` that you plan to transfer to the calculator so the edges match.
+To rebuild the pack, install Pillow, NumPy, Overture Maps, and Shapely for Python (`python -m pip install pillow numpy overturemaps shapely`), and put `curl` on your path. The command caches global imagery separately from older US-only imagery and reuses downloaded source data on later builds. Use the same `earth_tiles.tns` that you plan to transfer to the calculator so the edges match. The file must exist before building; pass its full path if it is stored elsewhere.
+
+```sh
+python make_landmarks.py "C:\path\to\earth_tiles.tns" landmarks.tns --fetch-imagery --fetch-buildings
+
+Or, if `earth_tiles.tns` is in the current directory:
 
 ```sh
 python make_landmarks.py earth_tiles.tns landmarks.tns --fetch-imagery --fetch-buildings
+```
 ```
 
 The city ground images are exported from Esri World Imagery, a global satellite/aerial basemap whose imagery sources include Esri, Maxar, Earthstar Geographics, and the GIS User Community. Retain the applicable source attribution when redistributing rendered material, and review the service terms for your use. The building footprints derive from the Overture Maps Foundation's global Buildings theme and include OpenStreetMap contributors and other upstream sources. The script selects 1,000 valid footprints for each city, simplifies their polygons, and uses source heights where available; other heights are estimated from floor count or footprint area. The derived building data is available under the Open Database License. [Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) · [Overture Buildings guide](https://docs.overturemaps.org/guides/buildings/) · [Overture attribution](https://docs.overturemaps.org/attribution/) · [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/)
